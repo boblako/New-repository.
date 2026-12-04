@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Radotech — 3D</title>
+<style>
+  :root{
+    --gold:#e6b25c;
+    --ink:#e9edf3;
+    --dim:#8b95a5;
+    --line:rgba(255,255,255,.12);
+    --line-2:rgba(255,255,255,.2);
+    --glass:rgba(255,255,255,.045);
+    --glass-2:rgba(255,255,255,.09);
+    --chip:rgba(12,15,21,.6);
+    --chip-b:rgba(255,255,255,.08);
+    --chip-ink:#a9b3c2;
+    --chip-ink-b:#dfe6ef;
+    --vig:rgba(0,0,0,.55);
+    --sky0:#2a3446;
+    --sky1:#151a24;
+    --sky2:#0a0c10;
+    --base:#0a0c10;
+    --out:#e6ecf5;
+    --err:#ffb4b4;
+    --gold-ink:#f4d9a7;
+    --gold-line:rgba(230,178,92,.55);
+    --gold-bg:rgba(230,178,92,.14);
+    --dot:#4b5566;
+  }
+  /* дневная тема: голубой верх, светлый низ */
+  body.theme-day{
+    --ink:#0d1a27;
+    --dim:#3f5b76;
+    --line:rgba(8,36,64,.15);
+    --line-2:rgba(8,36,64,.28);
+    --glass:rgba(255,255,255,.52);
+    --glass-2:rgba(255,255,255,.82);
+    --chip:rgba(255,255,255,.68);
+    --chip-b:rgba(8,36,64,.1);
+    --chip-ink:#2c465f;
+    --chip-ink-b:#0d1a27;
+    --vig:rgba(255,255,255,.18);
+    --sky0:#7fbcf0;
+    --sky1:#b0d6f3;
+    --sky2:#e9f1f8;
+    --base:#eaf2f9;
+    --out:#0d1a27;
+    --err:#b23b3b;
+    --gold-ink:#7a4d10;
+    --gold-line:rgba(176,120,30,.55);
+    --gold-bg:rgba(230,178,92,.28);
+    --dot:#8ba6bf;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:var(--base);color:var(--ink);
+    font-family:"Inter","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;overflow:hidden;
+    transition:background-color .45s ease,color .35s ease}
+  #stage{position:fixed;inset:0;
+    background:radial-gradient(130% 100% at 50% 0%, var(--sky0) 0%, var(--sky1) 46%, var(--sky2) 100%);
+    transition:background .45s ease;
+  }
+  #stage::after{ /* лёгкая виньетка */
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(100% 80% at 50% 45%, rgba(0,0,0,0) 55%, var(--vig) 100%);
+    transition:background .45s ease;
+  }
+  canvas{display:block;position:absolute;inset:0;touch-action:none;cursor:grab}
+  canvas:active{cursor:grabbing}
+
+  .topbar{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;
+    align-items:flex-start;padding:22px 26px;pointer-events:none;z-index:3}
+  .brand{display:flex;align-items:center;gap:12px}
+  .brand .mark{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;
+    background:linear-gradient(150deg,#f3d9a4,#c98f34);color:#1a1206;font-weight:800;font-size:15px;
+    box-shadow:0 4px 18px rgba(210,150,60,.28)}
+  .brand h1{font-size:15px;letter-spacing:.16em;text-transform:uppercase;margin:0;font-weight:650}
+  .brand p{margin:2px 0 0;font-size:11.5px;letter-spacing:.08em;color:var(--dim)}
+
+  .tools{display:flex;gap:8px;pointer-events:auto;align-items:center}
+  .btn{appearance:none;border:1px solid var(--line);background:var(--glass);
+    color:var(--ink);font:inherit;font-size:12px;letter-spacing:.02em;padding:8px 13px;border-radius:9px;
+    cursor:pointer;backdrop-filter:blur(8px);transition:background .18s,border-color .18s,transform .12s,color .35s}
+  .btn:hover{background:var(--glass-2);border-color:var(--line-2)}
+  .btn:active{transform:translateY(1px)}
+  .btn[aria-pressed="true"]{border-color:var(--gold-line);background:var(--gold-bg);color:var(--gold-ink)}
+
+  .seg{display:flex;gap:2px;padding:3px;border-radius:10px;border:1px solid var(--line);
+    background:var(--glass);backdrop-filter:blur(8px)}
+  .seg button{appearance:none;border:0;background:none;color:var(--dim);font:inherit;font-size:11.5px;
+    letter-spacing:.02em;padding:6px 11px;border-radius:7px;cursor:pointer;
+    transition:background .18s,color .18s}
+  .seg button:hover{color:var(--ink)}
+  .seg button[aria-pressed="true"]{background:var(--gold-bg);color:var(--gold-ink);
+    box-shadow:inset 0 0 0 1px var(--gold-line)}
+
+  .viewctl{display:flex;align-items:center;gap:9px;padding:6px 12px;border-radius:9px;
+    border:1px solid var(--line);background:var(--glass);backdrop-filter:blur(8px)}
+  .viewctl label{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);white-space:nowrap}
+  .viewctl output{font-size:11.5px;color:var(--out);min-width:36px;text-align:right;
+    font-variant-numeric:tabular-nums}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:104px;height:16px;background:none;cursor:pointer;margin:0}
+  input[type=range]:focus{outline:none}
+  input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:2px;
+    background:linear-gradient(90deg,rgba(230,178,92,.25),rgba(230,178,92,.85))}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;
+    margin-top:-5.5px;background:#f2ddb6;border:1px solid rgba(0,0,0,.45);
+    box-shadow:0 0 0 3px rgba(230,178,92,.16);transition:box-shadow .15s}
+  input[type=range]:hover::-webkit-slider-thumb{box-shadow:0 0 0 5px rgba(230,178,92,.22)}
+  input[type=range]::-moz-range-track{height:3px;border-radius:2px;background:rgba(230,178,92,.5)}
+  input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:#f2ddb6;
+    border:1px solid rgba(0,0,0,.45);box-shadow:0 0 0 3px rgba(230,178,92,.16)}
+
+  .hint{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);
+    display:flex;gap:18px;align-items:center;padding:9px 16px;border-radius:999px;
+    background:var(--chip);border:1px solid var(--chip-b);
+    backdrop-filter:blur(10px);font-size:12px;color:var(--chip-ink);white-space:nowrap;z-index:3;
+    transition:background .45s ease,color .35s ease}
+  .hint b{color:var(--chip-ink-b);font-weight:600}
+  .dot{width:4px;height:4px;border-radius:50%;background:var(--dot)}
+
+  #loader{position:absolute;inset:0;display:grid;place-items:center;z-index:5;
+    background:var(--base);transition:opacity .5s ease,background-color .45s ease}
+  #loader.gone{opacity:0;pointer-events:none}
+  .load-inner{display:flex;flex-direction:column;align-items:center;gap:16px}
+  .ring{width:38px;height:38px;border-radius:50%;border:2px solid var(--line);
+    border-top-color:var(--gold);animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .load-inner span{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+  #err{max-width:560px;text-align:center;font-size:13px;line-height:1.6;color:var(--err)}
+  @media (max-width:980px){
+    .tools{flex-wrap:wrap;justify-content:flex-end;max-width:66vw}
+    .viewctl label{display:none}
+    input[type=range]{width:78px}
+  }
+  @media (max-width:640px){
+    .topbar{padding:16px}
+    .hint{font-size:11px;gap:10px;padding:8px 12px}
+    .brand p{display:none}
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "./lib/three.module.js",
+    "three/addons/": "./lib/addons/"
+  }
+}
+</script>
+</head>
+<body class="theme-day">
+<div id="stage"><canvas id="cv"></canvas></div>
+
+<div class="topbar">
+  <div class="brand">
+    <div class="mark">R</div>
+    <div>
+      <h1>Radotech</h1>
+      <p>3D-модель · интерактивный просмотр</p>
+    </div>
+  </div>
+  <div class="tools">
+    <div class="seg" id="themeSeg" role="group" aria-label="Фон">
+      <button type="button" data-theme="day" aria-pressed="true">День</button>
+      <button type="button" data-theme="night" aria-pressed="false">Ночь</button>
+    </div>
+    <div class="viewctl">
+      <label for="contrast">Контраст</label>
+      <input type="range" id="contrast" min="60" max="220" step="1" value="118">
+      <output id="contrastVal">118%</output>
+    </div>
+    <button class="btn" id="btnSpin" aria-pressed="true">Автоповорот</button>
+    <button class="btn" id="btnReset">Сброс вида</button>
+  </div>
+</div>
+
+<div class="hint">
+  <span><b>ЛКМ</b> — вращать</span><span class="dot"></span>
+  <span><b>Колесо</b> — масштаб</span><span class="dot"></span>
+  <span><b>ПКМ</b> — сдвиг</span>
+</div>
+
+<div id="loader">
+  <div class="load-inner">
+    <div class="ring" id="ring"></div>
+    <span id="loadTxt">Загрузка модели</span>
+    <div id="err"></div>
+  </div>
+</div>
+
+<script>
+  // если что-то пойдёт не так — покажем причину вместо пустого экрана
+  function showFail(msg){
+    const ring = document.getElementById('ring');
+    const txt  = document.getElementById('loadTxt');
+    const err  = document.getElementById('err');
+    if (ring) ring.style.display = 'none';
+    if (txt)  txt.textContent = 'Не удалось запустить 3D';
+    if (err)  err.textContent = msg;
+  }
+  window.addEventListener('error', e => {
+    showFail((e.message || 'ошибка') + (e.filename ? ' — ' + e.filename.split('/').pop() : ''));
+  });
+  window.addEventListener('unhandledrejection', e => {
+    showFail(String(e.reason && e.reason.message || e.reason));
+  });
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const canvas   = document.getElementById('cv');
+const loaderEl = document.getElementById('loader');
+const loadTxt  = document.getElementById('loadTxt');
+const errEl    = document.getElementById('err');
+const ringEl   = document.getElementById('ring');
+
+/* ---------- renderer ---------- */
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true, powerPreference:'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setClearAlpha(0);                       // фон — CSS-градиент под канвасом
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.78;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+/* ---------- scene / camera ---------- */
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(32, 1, 0.01, 200);
+
+/* ---------- окружение (процедурная «студия» — работает без HDRI-файлов) ---------- */
+const pmrem = new THREE.PMREMGenerator(renderer);
+pmrem.compileEquirectangularShader();
+const envScene = new RoomEnvironment();
+const envRT = pmrem.fromScene(envScene, 0.03);
+scene.environment = envRT.texture;
+scene.environmentIntensity = 0.5;
+envScene.traverse(o => { if (o.geometry) o.geometry.dispose?.(); });
+
+/* ---------- свет ---------- */
+const key = new THREE.DirectionalLight(0xfff2e0, 2.9);
+key.position.set(2.4, 3.6, 2.2);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.radius = 4;
+key.shadow.bias = -0.0004;
+key.shadow.normalBias = 0.0035;
+scene.add(key, key.target);
+
+const fill = new THREE.DirectionalLight(0xbfd4ff, 0.8);
+fill.position.set(-3.2, 1.4, 1.6);
+scene.add(fill);
+
+const rim = new THREE.DirectionalLight(0xffe6c2, 1.9);
+rim.position.set(-1.6, 2.2, -3.4);
+scene.add(rim);
+
+const top = new THREE.DirectionalLight(0xffffff, 0.6);
+top.position.set(0, 5, -0.4);
+scene.add(top);
+
+/* ---------- «бесконечный» пол с мягким краем ---------- */
+function radialAlphaTexture(){
+  const s = 512, c = document.createElement('canvas'); c.width = c.height = s;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(s/2, s/2, s*0.05, s/2, s/2, s*0.5);
+  grad.addColorStop(0.00, '#ffffff');
+  grad.addColorStop(0.55, '#ffffff');
+  grad.addColorStop(0.78, '#9a9a9a');
+  grad.addColorStop(1.00, '#000000');
+  g.fillStyle = grad; g.fillRect(0, 0, s, s);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const floorMat = new THREE.MeshStandardMaterial({
+  color: 0x11151d, roughness: 0.62, metalness: 0.0,
+  transparent: true, alphaMap: radialAlphaTexture(), opacity: 1,
+  envMapIntensity: 0.32, depthWrite: true
+});
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(24, 24), floorMat);
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+/* ---------- контролы ---------- */
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.075;
+controls.rotateSpeed = 0.85;
+controls.zoomSpeed = 0.85;
+controls.panSpeed = 0.6;
+controls.minDistance = 1.2;
+controls.maxDistance = 9.0;
+controls.maxPolarAngle = Math.PI * 0.92;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.55;
+
+let home = { pos: new THREE.Vector3(1.9, 1.15, 2.6), target: new THREE.Vector3(0, 0, 0) };
+
+/* ---------- загрузка модели ---------- */
+const model = new THREE.Group();
+scene.add(model);
+
+new GLTFLoader().load(
+  'radotech.glb',
+  gltf => {
+    const root = gltf.scene;
+
+    /* нормализуем масштаб: максимальная сторона габарита -> 1 */
+    const box0 = new THREE.Box3().setFromObject(root);
+    const size0 = box0.getSize(new THREE.Vector3());
+    const s = 1 / Math.max(size0.x, size0.y, size0.z);
+    root.scale.setScalar(s);
+    root.updateMatrixWorld(true);
+
+    const box = new THREE.Box3().setFromObject(root);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    root.position.sub(center);                 // центр модели — в начале координат
+    model.add(root);
+
+    /* материалы: правим только «пустой» дефолтный (белый металл) */
+    root.traverse(o => {
+      if (!o.isMesh) return;
+      o.castShadow = true;
+      o.receiveShadow = true;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      mats.forEach(m => {
+        if (!m) return;
+        const isDefault = !m.name && !m.map && m.metalness === 1 && m.roughness === 1;
+        if (isDefault){
+          m.color = new THREE.Color(0xd9dce2);
+          m.metalness = 0.0;
+          m.roughness = 0.38;
+          m.envMapIntensity = 0.9;
+        }
+        if (m.map){ m.map.anisotropy = renderer.capabilities.getMaxAnisotropy(); }
+        m.envMapIntensity = m.envMapIntensity ?? 1.0;
+      });
+    });
+
+    /* пол — под моделью */
+    const yBottom = -size.y / 2;
+    floor.position.y = yBottom - 0.004;
+
+    /* камера и свет по габариту */
+    const maxSize = Math.max(size.x, size.y, size.z);
+    const fitDist = maxSize / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+    const dir = new THREE.Vector3(0.62, 0.34, 0.78).normalize();
+    home.pos.copy(dir).multiplyScalar(fitDist * 1.35);
+    home.target.set(0, 0, 0);
+    resetView();
+    applyViewParams();
+
+    key.target.position.set(0, 0, 0);
+    const d = Math.max(size.x, size.y, size.z);
+    const sc = key.shadow.camera;
+    sc.left = -d * 0.95; sc.right = d * 0.95;
+    sc.top = d * 0.95;   sc.bottom = -d * 0.95;
+    sc.near = 0.1; sc.far = 12;
+    sc.updateProjectionMatrix();
+    key.position.set(1.6, 2.6, 1.4);
+    fill.position.set(-2.4, 1.0, 1.2);
+    rim.position.set(-1.1, 1.8, -2.4);
+    top.position.set(0, 3.2, -0.3);
+
+    loaderEl.classList.add('gone');
+    document.getElementById('stage').appendChild(loaderEl);
+  },
+  ev => {
+    if (ev.total) loadTxt.textContent = 'Загрузка модели · ' + Math.round(ev.loaded / ev.total * 100) + '%';
+  },
+  err => {
+    console.error(err);
+    ringEl.style.display = 'none';
+    loadTxt.textContent = 'Не удалось загрузить модель';
+    errEl.textContent = 'radotech.glb не найден или страница открыта через file:// — запустите локальный сервер (python -m http.server) и откройте http://localhost:8000/';
+  }
+);
+
+function resetView(){
+  camera.position.copy(home.pos);
+  controls.target.copy(home.target);
+  controls.update();
+}
+
+/* отладочные параметры вида: ?az=45&el=15&dist=2.2&still=1 */
+const qs = new URLSearchParams(location.search);
+if (qs.has('still')) controls.autoRotate = false;
+function applyViewParams(){
+  if (!(qs.has('az') || qs.has('el') || qs.has('dist'))) return;
+  const az = (parseFloat(qs.get('az')) || 0) * Math.PI / 180;
+  const el = (parseFloat(qs.get('el')) || 0) * Math.PI / 180;
+  const d  = parseFloat(qs.get('dist')) || home.pos.length();
+  camera.position.set(
+    d * Math.cos(el) * Math.sin(az),
+    d * Math.sin(el),
+    d * Math.cos(el) * Math.cos(az)
+  );
+  controls.update();
+}
+
+/* ---------- UI ---------- */
+const btnSpin  = document.getElementById('btnSpin');
+const btnReset = document.getElementById('btnReset');
+const contrastEl  = document.getElementById('contrast');
+const contrastOut = document.getElementById('contrastVal');
+
+function applyContrast(){
+  const c = parseFloat(contrastEl.value) / 100;
+  canvas.style.filter = 'contrast(' + c.toFixed(2) + ')';
+  contrastOut.textContent = Math.round(c * 100) + '%';
+}
+if (qs.has('contrast')) contrastEl.value = qs.get('contrast');
+contrastEl.addEventListener('input', applyContrast);
+applyContrast();
+
+/* ---------- тема фона: день / ночь ---------- */
+const THEMES = {
+  night: { exposure:0.78, env:0.50, floor:0x11151d, floorEnv:0.32, floorRough:0.62, key:2.9, fill:0.8, rim:1.9,  top:0.6 },
+  day:   { exposure:0.68, env:0.55, floor:0xa9bacd, floorEnv:0.45, floorRough:0.78, key:1.9, fill:0.8, rim:0.9,  top:0.35 }
+};
+const themeSeg = document.getElementById('themeSeg');
+
+function setTheme(name){
+  const t = THEMES[name] || THEMES.night;
+  document.body.classList.toggle('theme-day', name === 'day');
+  themeSeg.querySelectorAll('button').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.theme === name));
+  });
+  renderer.toneMappingExposure = t.exposure;
+  scene.environmentIntensity = t.env;
+  floorMat.color.setHex(t.floor);
+  floorMat.envMapIntensity = t.floorEnv;
+  floorMat.roughness = t.floorRough;
+  key.intensity = t.key;
+  fill.intensity = t.fill;
+  rim.intensity = t.rim;
+  top.intensity = t.top;
+}
+
+themeSeg.addEventListener('click', e => {
+  const b = e.target.closest('button[data-theme]');
+  if (b) setTheme(b.dataset.theme);
+});
+
+setTheme(qs.get('theme') === 'night' ? 'night' : 'day');
+btnSpin.addEventListener('click', () => {
+  controls.autoRotate = !controls.autoRotate;
+  btnSpin.setAttribute('aria-pressed', String(controls.autoRotate));
+});
+btnReset.addEventListener('click', resetView);
+canvas.addEventListener('dblclick', resetView);
+
+/* ---------- resize ---------- */
+function resize(){
+  const w = window.innerWidth, h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false);
+}
+window.addEventListener('resize', resize);
+resize();
+
+/* ---------- loop ---------- */
+renderer.setAnimationLoop(() => {
+  controls.update();
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
