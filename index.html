@@ -67,7 +67,7 @@
     background:radial-gradient(100% 80% at 50% 45%, rgba(0,0,0,0) 55%, var(--vig) 100%);
     transition:background .45s ease;
   }
-  canvas{display:block;position:absolute;inset:0;touch-action:none;cursor:grab}
+  canvas{display:block;position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
   canvas:active{cursor:grabbing}
 
   .topbar{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;
@@ -327,25 +327,72 @@ let home = { pos: new THREE.Vector3(1.9, 1.15, 2.6), target: new THREE.Vector3(0
 
 /* ---------- подгонка кадра под габарит и пропорции экрана ---------- */
 const VIEW_DIR = new THREE.Vector3(0.62, 0.34, 0.78).normalize();
-let modelHalfY = 0;        // половина высоты модели
-let modelRadiusXZ = 0;     // радиус в плане (с учётом вращения вокруг вертикали)
+const probeCam = new THREE.PerspectiveCamera();   // временная камера для расчёта кадра
+let modelCorners = null;   // 8 углов габарита модели (нормализованные единицы)
 let userZoomed = false;    // пользователь сам менял масштаб — не перебиваем его при resize
 
-/* расстояние камеры: учитываем и вертикальный, и горизонтальный угол обзора,
-   иначе на узком экране телефона модель вылезает за кадр */
+/* Точная подгонка: для каждого угла габарита при повороте вокруг вертикали
+   считаем минимальную дистанцию, при которой он ещё попадает в кадр.
+   Учитывает и вертикальный, и горизонтальный угол обзора, и перспективу. */
 function fitDistance(){
-  if (!modelRadiusXZ) return 2.2;
+  if (!modelCorners) return 2.2;
   const vFov = THREE.MathUtils.degToRad(camera.fov);
-  const hFov = 2 * Math.atan(Math.tan(vFov / 2) * Math.max(camera.aspect, 0.0001));
-  const dV = modelHalfY / Math.sin(vFov / 2);
-  const dH = modelRadiusXZ / Math.sin(hFov / 2);
-  return Math.max(dV, dH) * 1.12;
+  const tanV = Math.tan(vFov / 2);
+  const tanH = tanV * Math.max(camera.aspect, 0.001);
+
+  const w = VIEW_DIR.clone();                                            // на камеру
+  const r = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), w).normalize(); // вправо
+  const u = new THREE.Vector3().crossVectors(w, r).normalize();          // вверх
+
+  const p = new THREE.Vector3();
+  let need = 0;
+  for (let i = 0; i < 24; i++){                     // полный оборот вокруг вертикали
+    const a = i * Math.PI / 12, ca = Math.cos(a), sa = Math.sin(a);
+    for (const c of modelCorners){
+      p.set(c.x * ca + c.z * sa, c.y, -c.x * sa + c.z * ca);
+      const depth = p.dot(w);
+      need = Math.max(need,
+        depth + Math.abs(p.dot(r)) / tanH,
+        depth + Math.abs(p.dot(u)) / tanV);
+    }
+  }
+  return need * 1.08;                               // небольшой воздух по краям
 }
 
 function updateHome(){
   const d = fitDistance();
-  home.pos.copy(VIEW_DIR).multiplyScalar(d);
-  home.target.set(0, 0, 0);
+
+  /* Центрируем не по центру габарита, а по центру силуэта на экране:
+     ближняя к камере часть модели проецируется крупнее, из-за чего
+     «геометрический» центр уезжает вниз. Считаем на временной камере. */
+  probeCam.fov = camera.fov;
+  probeCam.aspect = camera.aspect;
+  probeCam.near = camera.near;
+  probeCam.far = camera.far;
+  probeCam.position.copy(VIEW_DIR).multiplyScalar(d);
+  probeCam.lookAt(0, 0, 0);
+  probeCam.updateMatrixWorld();
+  probeCam.updateProjectionMatrix();
+
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  const p = new THREE.Vector3();
+  for (const c of modelCorners){
+    p.copy(c).project(probeCam);
+    minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+    minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+  }
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+
+  const halfH = d * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+  const halfW = halfH * camera.aspect;
+  const right = new THREE.Vector3().setFromMatrixColumn(probeCam.matrixWorld, 0);
+  const up    = new THREE.Vector3().setFromMatrixColumn(probeCam.matrixWorld, 1);
+
+  home.target.set(0, 0, 0)
+    .addScaledVector(right, cx * halfW)
+    .addScaledVector(up, cy * halfH);
+  home.pos.copy(VIEW_DIR).multiplyScalar(d).add(home.target);
+
   controls.minDistance = d * 0.35;
   controls.maxDistance = d * 4.0;
 }
@@ -397,15 +444,20 @@ new GLTFLoader().load(
     floor.position.y = yBottom - 0.004;
 
     /* камера и свет по габариту */
-    modelHalfY   = size.y / 2;
-    modelRadiusXZ = Math.hypot(size.x / 2, size.z / 2);
+    modelCorners = [];
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1])
+      modelCorners.push(new THREE.Vector3(sx * size.x / 2, sy * size.y / 2, sz * size.z / 2));
     updateHome();
     resetView();
     applyViewParams();
     if (qs.has('probe')) {
-      document.title = 'probe aspect=' + camera.aspect.toFixed(3) +
+      document.title = 'probe iw=' + innerWidth + ' ih=' + innerHeight + ' dpr=' + devicePixelRatio +
+        ' cw=' + canvas.clientWidth + ' ch=' + canvas.clientHeight +
+        ' aspect=' + camera.aspect.toFixed(3) +
         ' fit=' + fitDistance().toFixed(3) +
-        ' cam=' + camera.position.length().toFixed(3);
+        ' cam=' + camera.position.length().toFixed(3) +
+        ' tgt=' + controls.target.toArray().map(v => v.toFixed(2)).join(',') +
+        ' mb=' + new THREE.Box3().setFromObject(model).getCenter(new THREE.Vector3()).toArray().map(v => v.toFixed(3)).join(',');
     }
 
     key.target.position.set(0, 0, 0);
@@ -430,7 +482,8 @@ new GLTFLoader().load(
     console.error(err);
     ringEl.style.display = 'none';
     loadTxt.textContent = 'Не удалось загрузить модель';
-    errEl.textContent = 'radotech.glb не найден или страница открыта через file:// — запустите локальный сервер (python -m http.server) и откройте http://localhost:8000/';
+    errEl.textContent = (err && err.message ? err.message + ' — ' : '') +
+      'radotech.glb не найден или страница открыта через file:// — запустите локальный сервер (python -m http.server) и откройте http://localhost:8000/';
   }
 );
 
@@ -520,7 +573,7 @@ function resize(){
   camera.updateProjectionMatrix();
   renderer.setSize(w, h, false);
 
-  if (!modelRadiusXZ) return;
+  if (!modelCorners) return;
   updateHome();                       // новый кадр под новое соотношение сторон
   if (!userZoomed){
     const dir = camera.position.clone().sub(controls.target);
@@ -539,6 +592,8 @@ renderer.setAnimationLoop(() => {
   controls.update();
   renderer.render(scene, camera);
 });
+
+if (qs.has('probe')) window.__dbg = { THREE, scene, camera, controls, model, floor, renderer, canvas };
 </script>
 </body>
 </html>
